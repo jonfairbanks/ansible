@@ -1,5 +1,6 @@
 # System Management
 
+- `cpu-minimum.yaml` sets the minimum CPU frequency on `k3s_cluster` hosts.
 - `reboot.yaml`: Reboot K3s worker hosts in the `k3s_workers` inventory group
   by default; accepts an explicit target override.
 - `set-static-ip.yaml`: Configure a static IPv4 address on Ubuntu through
@@ -10,6 +11,21 @@
 - `ulimit.yaml`: Configure process and file-descriptor limits on `managed_hosts`.
 - `uptime.yaml`: Display the uptime of selected managed hosts.
 - `updates.yaml`: Apply Ubuntu package upgrades and reboot when required.
+
+## Minimum CPU Frequency
+
+Run the standalone playbook on hosts with a discrete CPU frequency table.
+It sets a 1.2 GHz minimum on each policy and enables a boot service to
+reapply it. The governor and maximum frequency stay unchanged.
+
+```sh
+ansible-playbook system/cpu-minimum.yaml --check --diff
+ansible-playbook system/cpu-minimum.yaml
+```
+
+Use `--limit` to target individual hosts. To restore a previous minimum,
+pass the original value in kHz, for example `-e cpu_min_khz=1000000`.
+The service persists the selected value across boots.
 
 ## Reboot Hosts
 
