@@ -1,0 +1,64 @@
+---
+- name: Configure the minimum CPU frequency
+  hosts: k3s_cluster
+  become: true
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    cpu_min_khz: 1200000
+  tasks:
+    - name: Check supported frequencies and current policy settings
+      ansible.builtin.command:
+        cmd: /bin/sh -s -- {{ cpu_min_khz | int }} --check
+        stdin: "{{ lookup('ansible.builtin.file', 'cpu-minimum.sh') }}"
+      check_mode: false
+      register: cpu_current
+      changed_when: ansible_check_mode and cpu_current.stdout | length > 0
+
+    - name: Install the CPU policy helper
+      ansible.builtin.copy:
+        src: cpu-minimum.sh
+        dest: /usr/local/sbin/cpu-minimum
+        owner: root
+        group: root
+        mode: "0755"
+        validate: /bin/sh -n %s
+      register: cpu_helper
+
+    - name: Install the boot service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/cpu-minimum.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Set the minimum CPU frequency
+          After=ondemand.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/cpu-minimum {{ cpu_min_khz | int }}
+          RemainAfterExit=yes
+
+          [Install]
+          WantedBy=multi-user.target
+      register: cpu_unit
+
+    - name: Enable the service and reconcile any policy drift
+      ansible.builtin.systemd_service:
+        name: cpu-minimum.service
+        daemon_reload: "{{ cpu_unit.changed }}"
+        enabled: true
+        state: "{{ 'restarted' if cpu_unit.changed or cpu_helper.changed or cpu_current.stdout else 'started' }}"
+      when: not ansible_check_mode
+
+    - name: Wait for all CPU policies to report the minimum
+      ansible.builtin.command: /usr/local/sbin/cpu-minimum {{ cpu_min_khz | int }} --check
+      register: cpu_verified
+      changed_when: false
+      until: cpu_verified.rc == 0 and not cpu_verified.stdout
+      retries: 5
+      delay: 1
+      when: not ansible_check_mode
