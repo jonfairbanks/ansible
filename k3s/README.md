@@ -75,7 +75,7 @@ ansible-playbook k3s/k3s.yaml
 The server and every worker use the exact release in `k3s/versions.yaml`:
 
 ```yaml
-k3s_version: v1.36.3+k3s1
+k3s_version: v1.36.8+k3s1
 ```
 
 The playbook passes this value to the official installer as
@@ -199,7 +199,7 @@ available/capacity metrics to assess this policy, rather than image-cache bytes
 alone. Do not add external `ctr` or `crictl` pruning jobs.
 
 The drop-in uses [K3s kubelet configuration files](https://docs.k3s.io/installation/configuration#kubelet-configuration-files),
-supported from K3s 1.32. The repository pins K3s 1.36.3.
+supported from K3s 1.32. The repository pins K3s 1.36.8.
 See [Kubernetes image garbage collection](https://kubernetes.io/docs/concepts/architecture/garbage-collection/#container-image-lifecycle)
 for retention behavior.
 
