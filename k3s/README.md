@@ -352,13 +352,11 @@ ansible-playbook k3s/argocd.yaml \
   -e 'argocd_install_profile=ha'
 ```
 
-The default release is `v3.4.2`. Keep releases pinned and pass a supported
-patch release when upgrading:
-
-```sh
-ansible-playbook k3s/argocd.yaml \
-  -e 'argocd_version=v3.4.2'
-```
+The playbook pins the default release in `argocd_version`. The **Argo CD Patch
+Updates** workflow checks upstream releases daily and on manual dispatch. It
+opens one draft PR per new stable patch on the pinned minor line. Closing a PR
+skips that release. Review and merge the pin, then run the playbook to deploy.
+Change the pin manually for minor or major upgrades.
 
 Override the published hostname for a different local DNS name:
 

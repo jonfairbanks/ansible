@@ -1,0 +1,67 @@
+name: Argo CD Patch Updates
+
+on:
+  schedule:
+    - cron: '23 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: argocd-patches
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Test Patch Selection
+        run: python3 -m unittest discover -s .github/scripts
+      - name: Check for Stable Patches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          gh api --paginate 'repos/argoproj/argo-cd/releases?per_page=100' \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
+            > "$RUNNER_TEMP/releases"
+          version=$(python3 .github/scripts/argocd_patch.py < "$RUNNER_TEMP/releases")
+          if [[ -z "$version" ]]; then
+            echo "Already at the latest patch."
+            exit 0
+          fi
+
+          branch="fix/argocd-$version"
+          existing=$(gh pr list --state all --head "$branch" --base "$BASE" --json number --jq '.[].number')
+          if [[ -n "$existing" ]]; then
+            echo "A pull request already exists for $version."
+            exit 0
+          fi
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add k3s/argocd.yaml
+          git commit -m "Update Argo CD to $version"
+          # Retry a failed PR creation only if the existing branch has the expected tree.
+          remote=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [[ -n "$remote" ]]; then
+            git fetch --depth=1 origin "refs/heads/$branch"
+            git diff --exit-code HEAD FETCH_HEAD --stat
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create --draft --base "$BASE" --head "$branch" \
+            --title "Update Argo CD to $version" \
+            --body "## Summary
+
+          - Update the pinned Argo CD release to [$version](https://github.com/argoproj/argo-cd/releases/tag/$version).
+          - Keep deployment manual through the Ansible playbook."
