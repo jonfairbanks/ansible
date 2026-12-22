@@ -10,7 +10,7 @@
   become: true
   gather_facts: false
   vars:
-    argocd_version: v3.4.2
+    argocd_version: v3.4.19
     argocd_namespace: argocd
     argocd_install_profile: standard
     argocd_notifications_log_level: warn
